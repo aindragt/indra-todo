@@ -11,6 +11,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
+import { MarkdownNotes } from "@/components/MarkdownNotes";
 import { formatCreatedAtId, getDueDateDisplay } from "@/lib/date";
 import {
   CATEGORY_META,
@@ -63,7 +64,7 @@ export function TodoItem({
     >
       {/* Main Row */}
       <div className="flex items-start gap-3 px-4 py-3.5 sm:items-center sm:px-5">
-        {/* Interactive Checkbox */}
+        {/* Interactive Checkbox (44x44px touch target on mobile) */}
         <button
           type="button"
           disabled={isPending}
@@ -77,13 +78,17 @@ export function TodoItem({
               : `Tandai "${todo.title}" selesai`
           }
           aria-pressed={todo.completed}
-          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-[1.5px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed sm:mt-0 dark:focus-visible:ring-offset-slate-900 ${
-            todo.completed
-              ? "border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500"
-              : "border-slate-300 bg-white text-transparent hover:border-indigo-500 dark:border-slate-600 dark:bg-slate-900 dark:hover:border-indigo-400"
-          }`}
+          className="-m-2.5 mt-[-0.45rem] flex h-11 w-11 shrink-0 touch-manipulation items-center justify-center rounded-xl transition active:bg-indigo-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed sm:-m-1.5 sm:mt-0 sm:h-9 sm:w-9 dark:active:bg-indigo-500/15"
         >
-          <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+          <span
+            className={`flex h-[22px] w-[22px] items-center justify-center rounded-md border-[1.5px] transition-all sm:h-5 sm:w-5 ${
+              todo.completed
+                ? "border-indigo-600 bg-indigo-600 text-white dark:border-indigo-500 dark:bg-indigo-500"
+                : "border-slate-300 bg-white text-transparent hover:border-indigo-500 dark:border-slate-600 dark:bg-slate-900 dark:hover:border-indigo-400"
+            }`}
+          >
+            <Check className="h-3.5 w-3.5 stroke-[2.75]" />
+          </span>
         </button>
 
         {/* Clickable Content Area (Expand/Collapse Notes) */}
@@ -118,6 +123,12 @@ export function TodoItem({
               >
                 <FileText className="h-3.5 w-3.5" />
                 <span className="sr-only">Memiliki catatan</span>
+              </span>
+            )}
+
+            {isPending && (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+                Menyimpan...
               </span>
             )}
           </div>
@@ -181,8 +192,8 @@ export function TodoItem({
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex shrink-0 items-center gap-1">
+        {/* Action Buttons (comfortable touch targets on mobile) */}
+        <div className="-mr-1.5 flex shrink-0 items-center gap-0.5 sm:mr-0 sm:gap-1">
           <button
             type="button"
             onClick={(e) => {
@@ -192,7 +203,7 @@ export function TodoItem({
             aria-expanded={expanded}
             aria-label={expanded ? "Tutup detail catatan" : "Lihat detail catatan"}
             title={expanded ? "Tutup catatan" : "Lihat detail & catatan"}
-            className={`flex h-8 w-8 items-center justify-center rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${
+            className={`flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:h-8 sm:w-8 sm:rounded-lg ${
               expanded
                 ? "bg-slate-200/80 text-slate-700 dark:bg-slate-700 dark:text-slate-200"
                 : "text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800 dark:hover:text-slate-200"
@@ -214,9 +225,9 @@ export function TodoItem({
             }}
             aria-label={`Edit tugas "${todo.title}"`}
             title="Edit tugas"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-500 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-400"
+            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl text-slate-400 transition hover:bg-indigo-50 hover:text-indigo-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8 sm:rounded-lg dark:text-slate-500 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-400"
           >
-            <Pencil className="h-3.5 w-3.5" />
+            <Pencil className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           </button>
 
           <button
@@ -228,9 +239,9 @@ export function TodoItem({
             }}
             aria-label={`Hapus tugas "${todo.title}"`}
             title="Hapus tugas"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+            className="flex h-10 w-10 touch-manipulation items-center justify-center rounded-xl text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:w-8 sm:rounded-lg dark:text-slate-500 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
           >
-            <Trash2 className="h-3.5 w-3.5" />
+            <Trash2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
           </button>
         </div>
       </div>
@@ -247,15 +258,15 @@ export function TodoItem({
                 type="button"
                 disabled={isPending}
                 onClick={() => onEdit(todo)}
-                className="text-xs font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                className="-mr-2 rounded-lg px-2 py-1.5 text-xs font-medium text-indigo-600 transition hover:bg-indigo-50/80 hover:underline disabled:opacity-40 sm:mr-0 sm:p-0 sm:hover:bg-transparent dark:text-indigo-400 dark:hover:bg-indigo-500/10 sm:dark:hover:bg-transparent"
               >
                 {hasNotes ? "Edit detail" : "+ Tambah catatan"}
               </button>
             </div>
 
-            {hasNotes ? (
-              <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words text-slate-700 dark:border-slate-800 dark:bg-slate-950/70 dark:text-slate-300">
-                {todo.notes}
+            {hasNotes && todo.notes ? (
+              <div className="rounded-xl border border-slate-200/80 bg-white px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-950/70">
+                <MarkdownNotes content={todo.notes} />
               </div>
             ) : (
               <p className="text-xs italic text-slate-400 dark:text-slate-500">
