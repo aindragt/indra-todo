@@ -32,6 +32,10 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
+
+# local backup data
+backup-todos.json
 
 # vercel
 .vercel
@@ -41,6 +45,8 @@ yarn-error.log*
 next-env.d.ts
 
 # sqlite
+prisma/dev.db
+prisma/dev.db-journal
 prisma/*.db
 prisma/*.db-journal
 
