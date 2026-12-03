@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, Moon, Plus, Search, Sun, X } from "lucide-react";
+import { LogOut, Menu, Moon, Plus, Search, Sun, X } from "lucide-react";
 
 interface NavbarProps {
   pageTitle: string;
@@ -12,6 +12,8 @@ interface NavbarProps {
   isDark: boolean;
   themeReady: boolean;
   onToggleTheme: () => void;
+  onLogout: () => void;
+  loggingOut?: boolean;
 }
 
 export function Navbar({
@@ -24,6 +26,8 @@ export function Navbar({
   isDark,
   themeReady,
   onToggleTheme,
+  onLogout,
+  loggingOut = false,
 }: NavbarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/85">
@@ -35,7 +39,7 @@ export function Navbar({
               type="button"
               onClick={onOpenMobileSidebar}
               aria-label="Buka menu sidebar"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+              className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 sm:h-9 sm:w-9 lg:hidden dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -94,7 +98,7 @@ export function Navbar({
                 isDark ? "Aktifkan mode terang" : "Aktifkan mode gelap"
               }
               title={isDark ? "Mode Terang" : "Mode Gelap"}
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700"
+              className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-amber-300 dark:hover:bg-slate-700"
             >
               {themeReady ? (
                 isDark ? (
@@ -105,6 +109,18 @@ export function Navbar({
               ) : (
                 <Moon className="h-4 w-4 opacity-50" />
               )}
+            </button>
+
+            {/* Logout Button */}
+            <button
+              type="button"
+              onClick={onLogout}
+              disabled={loggingOut}
+              aria-label="Keluar dari akun"
+              title="Keluar"
+              className="flex h-10 w-10 shrink-0 touch-manipulation items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:w-9 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+            >
+              <LogOut className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -119,16 +135,16 @@ export function Navbar({
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="Cari judul atau catatan..."
             aria-label="Cari tugas"
-            className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/90 pr-8 pl-9 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:bg-slate-800"
+            className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/90 pr-10 pl-9 text-base text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 sm:h-9 sm:text-sm dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:bg-slate-800"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange("")}
               aria-label="Bersihkan pencarian"
-              className="absolute top-1/2 right-2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+              className="absolute top-1/2 right-1.5 flex h-8 w-8 -translate-y-1/2 touch-manipulation items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
