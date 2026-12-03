@@ -1,12 +1,18 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { DashboardShell } from "@/components/DashboardShell";
+import { isAuthenticated } from "@/lib/auth";
 import { getLocalDateKey } from "@/lib/date";
 import { prisma } from "@/lib/prisma";
 import { serializeTodo } from "@/lib/serialize";
 
 async function DashboardLoader() {
   await connection();
+
+  if (!(await isAuthenticated())) {
+    redirect("/login");
+  }
 
   const todos = await prisma.todo.findMany({
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -58,7 +64,7 @@ function DashboardSkeleton() {
           </div>
         </div>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8 animate-pulse">
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8 animate-pulse">
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             {[1, 2, 3, 4].map((i) => (
               <div

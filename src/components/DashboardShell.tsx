@@ -10,17 +10,15 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
+import { useRouter } from "next/navigation";
 import {
-  AlertCircle,
   ArrowUpDown,
-  CheckCircle2,
   ClipboardCheck,
   Filter,
   Inbox,
   Plus,
   RotateCcw,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   addTodo,
@@ -29,12 +27,14 @@ import {
   toggleTodo,
   updateTodo,
 } from "@/app/actions";
+import { logoutAction } from "@/app/auth-actions";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import { QuickAddForm } from "@/components/QuickAddForm";
 import { Sidebar, type SidebarCounts } from "@/components/Sidebar";
 import { StatsCards } from "@/components/StatsCards";
+import { Toast, type ToastMessage } from "@/components/Toast";
 import { TodoItem } from "@/components/TodoItem";
 import { TodoModal } from "@/components/TodoModal";
 import {
@@ -71,12 +71,6 @@ type ModalState =
   | { open: false }
   | { open: true; mode: "create" }
   | { open: true; mode: "edit"; todo: SerializedTodo };
-
-interface ToastMessage {
-  id: number;
-  kind: "success" | "error";
-  text: string;
-}
 
 const THEME_STORAGE_KEY = "indra-todo-theme";
 const themeListeners = new Set<() => void>();
@@ -129,16 +123,16 @@ function optimisticReducer(
       return state.map((todo) =>
         todo.id === action.id
           ? {
-              ...todo,
-              title: action.payload.title.trim(),
-              notes: action.payload.notes?.trim() || null,
-              priority: action.payload.priority ?? todo.priority,
-              category: action.payload.category ?? todo.category,
-              dueDate: action.payload.dueDate
-                ? `${action.payload.dueDate}T00:00:00.000Z`
-                : null,
-              updatedAt: action.updatedAt,
-            }
+            ...todo,
+            title: action.payload.title.trim(),
+            notes: action.payload.notes?.trim() || null,
+            priority: action.payload.priority ?? todo.priority,
+            category: action.payload.category ?? todo.category,
+            dueDate: action.payload.dueDate
+              ? `${action.payload.dueDate}T00:00:00.000Z`
+              : null,
+            updatedAt: action.updatedAt,
+          }
           : todo
       );
     case "toggle":
@@ -176,10 +170,12 @@ export function DashboardShell({
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [modalState, setModalState] = useState<ModalState>({ open: false });
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
-  const [clearingCompleted, setClearingCompleted] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [exportingJson, setExportingJson] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [todayKey, setTodayKey] = useState(initialTodayKey);
 
+  const router = useRouter();
   const [, startTransition] = useTransition();
   const tempIdRef = useRef(-1);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -223,15 +219,92 @@ export function DashboardShell({
       clearTimeout(toastTimerRef.current);
     }
     setToast({ id: Date.now(), kind, text });
-    toastTimerRef.current = setTimeout(() => {
-      setToast(null);
-    }, 3500);
+    toastTimerRef.current = setTimeout(
+      () => {
+        setToast(null);
+      },
+      kind === "error" ? 4500 : 3200
+    );
   }, []);
 
   const handleToggleTheme = useCallback(() => {
     const next = currentTheme === "dark" ? "light" : "dark";
     setDocumentTheme(next);
   }, [currentTheme]);
+
+  const handleActionError = useCallback(
+    (error: unknown, fallbackMessage: string) => {
+      const message =
+        error instanceof Error ? error.message : fallbackMessage;
+      if (message.toLowerCase().includes("unauthorized")) {
+        showToast("error", "Sesi berakhir. Mengalihkan ke halaman login...");
+        router.replace("/login");
+        return;
+      }
+      showToast(
+        "error",
+        `${fallbackMessage} Koneksi bermasalah, perubahan dibatalkan.`
+      );
+    },
+    [router, showToast]
+  );
+
+  const handleLogout = useCallback(() => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    startTransition(async () => {
+      try {
+        await logoutAction();
+      } catch {
+        setLoggingOut(false);
+        router.replace("/login");
+      }
+    });
+  }, [loggingOut, router]);
+
+  const handleExportJson = useCallback(async () => {
+    if (exportingJson) return;
+    setExportingJson(true);
+
+    try {
+      const response = await fetch("/api/export", {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      if (response.status === 401 || response.redirected) {
+        showToast("error", "Sesi berakhir. Mengalihkan ke halaman login...");
+        router.replace("/login");
+        return;
+      }
+
+      if (!response.ok) {
+        showToast("error", "Gagal mengunduh backup JSON.");
+        return;
+      }
+
+      const blob = await response.blob();
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filenameMatch = /filename="([^"]+)"/.exec(disposition);
+      const filename =
+        filenameMatch?.[1] ?? `indra-todo-backup-${todayKey}.json`;
+
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+
+      showToast("success", `Backup berhasil diunduh (${filename}).`);
+    } catch {
+      showToast("error", "Terjadi kesalahan saat mengunduh backup JSON.");
+    } finally {
+      setExportingJson(false);
+    }
+  }, [exportingJson, router, showToast, todayKey]);
 
   // Compute all counts for Sidebar & KPI cards
   const { counts, highPriorityActive } = useMemo(() => {
@@ -364,112 +437,134 @@ export function DashboardShell({
       }
 
       // Default: "newest"
+      if ((a.id < 0) !== (b.id < 0)) {
+        return a.id < 0 ? -1 : 1;
+      }
       const createdDiff = b.createdAt.localeCompare(a.createdAt);
       if (createdDiff !== 0) return createdDiff;
       return b.id - a.id;
     });
   }, [optimisticTodos, activeView, priorityFilter, searchQuery, sortBy, todayKey]);
 
-  // Action Handlers
-  function handleAddTodo(payload: TodoFormPayload): Promise<boolean> {
-    return new Promise((resolve) => {
-      startTransition(async () => {
-        const nowIso = new Date().toISOString();
-        const tempId = tempIdRef.current--;
-        const tempTodo: SerializedTodo = {
-          id: tempId,
-          title: payload.title.trim(),
-          notes: payload.notes?.trim() || null,
-          completed: false,
-          priority: payload.priority ?? "MEDIUM",
-          category: payload.category ?? "Pribadi",
-          dueDate: payload.dueDate ? `${payload.dueDate}T00:00:00.000Z` : null,
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        };
+  // Action Handlers (Instant Optimistic UI with automatic rollback on failure)
+  function handleAddTodo(payload: TodoFormPayload) {
+    const nowIso = new Date().toISOString();
+    const seq = Math.abs(tempIdRef.current--);
+    const tempId = -(Math.floor(Math.random() * 900_000) + 100_000 + seq);
+    const tempTodo: SerializedTodo = {
+      id: tempId,
+      title: payload.title.trim(),
+      notes: payload.notes?.trim() || null,
+      completed: false,
+      priority: payload.priority ?? "MEDIUM",
+      category: payload.category ?? "Pribadi",
+      dueDate: payload.dueDate ? `${payload.dueDate}T00:00:00.000Z` : null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
 
-        dispatchOptimistic({ type: "add", todo: tempTodo });
+    startTransition(async () => {
+      dispatchOptimistic({ type: "add", todo: tempTodo });
+      try {
         const result = await addTodo(payload);
-
-        if (result.ok) {
-          showToast("success", "Tugas baru berhasil ditambahkan.");
-          resolve(true);
-        } else {
-          showToast("error", result.error ?? "Gagal menambahkan tugas.");
-          resolve(false);
+        if (!result.ok) {
+          showToast(
+            "error",
+            result.error ?? "Gagal menambahkan tugas. Perubahan dibatalkan."
+          );
         }
-      });
+      } catch (error) {
+        handleActionError(error, "Gagal menambahkan tugas.");
+      }
     });
   }
 
-  function handleUpdateTodo(
-    id: number,
-    payload: TodoFormPayload
-  ): Promise<boolean> {
-    return new Promise((resolve) => {
-      startTransition(async () => {
-        dispatchOptimistic({
-          type: "update",
-          id,
-          payload,
-          updatedAt: new Date().toISOString(),
-        });
-        const result = await updateTodo(id, payload);
+  function handleUpdateTodo(id: number, payload: TodoFormPayload) {
+    if (id <= 0) return;
 
-        if (result.ok) {
-          showToast("success", "Perubahan tugas berhasil disimpan.");
-          resolve(true);
-        } else {
-          showToast("error", result.error ?? "Gagal memperbarui tugas.");
-          resolve(false);
-        }
+    startTransition(async () => {
+      dispatchOptimistic({
+        type: "update",
+        id,
+        payload,
+        updatedAt: new Date().toISOString(),
       });
+      try {
+        const result = await updateTodo(id, payload);
+        if (!result.ok) {
+          showToast(
+            "error",
+            result.error ?? "Gagal memperbarui tugas. Perubahan dibatalkan."
+          );
+        }
+      } catch (error) {
+        handleActionError(error, "Gagal memperbarui tugas.");
+      }
     });
   }
 
   function handleToggleTodo(id: number, completed: boolean) {
+    if (id <= 0) return;
+
     startTransition(async () => {
       dispatchOptimistic({ type: "toggle", id, completed });
-      const result = await toggleTodo(id, completed);
-      if (!result.ok) {
-        showToast("error", result.error ?? "Gagal memperbarui status tugas.");
+      try {
+        const result = await toggleTodo(id, completed);
+        if (!result.ok) {
+          showToast(
+            "error",
+            result.error ??
+            "Gagal memperbarui status tugas. Perubahan dibatalkan."
+          );
+        }
+      } catch (error) {
+        handleActionError(error, "Gagal memperbarui status tugas.");
       }
     });
   }
 
   function handleDeleteTodo(id: number) {
+    if (id <= 0) return;
+
     startTransition(async () => {
       dispatchOptimistic({ type: "delete", id });
-      const result = await deleteTodo(id);
-      if (result.ok) {
-        showToast("success", "Tugas berhasil dihapus.");
-      } else {
-        showToast("error", result.error ?? "Gagal menghapus tugas.");
+      try {
+        const result = await deleteTodo(id);
+        if (!result.ok) {
+          showToast(
+            "error",
+            result.error ?? "Gagal menghapus tugas. Perubahan dibatalkan."
+          );
+        }
+      } catch (error) {
+        handleActionError(error, "Gagal menghapus tugas.");
       }
     });
   }
 
   function handleConfirmClearCompleted() {
-    setClearingCompleted(true);
+    setConfirmClearOpen(false);
     startTransition(async () => {
       dispatchOptimistic({ type: "clearCompleted" });
-      const result = await clearCompletedTodos();
-      setClearingCompleted(false);
-      setConfirmClearOpen(false);
-
-      if (result.ok) {
-        const removed = result.data?.deletedCount ?? 0;
-        showToast(
-          "success",
-          removed > 0
-            ? `${removed} tugas selesai berhasil dihapus.`
-            : "Tidak ada tugas selesai untuk dihapus."
-        );
-      } else {
-        showToast(
-          "error",
-          result.error ?? "Gagal menghapus tugas yang selesai."
-        );
+      try {
+        const result = await clearCompletedTodos();
+        if (result.ok) {
+          const removed = result.data?.deletedCount ?? 0;
+          showToast(
+            "success",
+            removed > 0
+              ? `${removed} tugas selesai berhasil dihapus.`
+              : "Tidak ada tugas selesai untuk dihapus."
+          );
+        } else {
+          showToast(
+            "error",
+            result.error ??
+            "Gagal menghapus tugas yang selesai. Perubahan dibatalkan."
+          );
+        }
+      } catch (error) {
+        handleActionError(error, "Gagal menghapus tugas yang selesai.");
       }
     });
   }
@@ -495,6 +590,10 @@ export function DashboardShell({
         mobileOpen={mobileSidebarOpen}
         onSelectView={setActiveView}
         onCloseMobile={() => setMobileSidebarOpen(false)}
+        onExportJson={() => void handleExportJson()}
+        exportingJson={exportingJson}
+        onLogout={handleLogout}
+        loggingOut={loggingOut}
       />
 
       {/* Right Main Column */}
@@ -510,10 +609,12 @@ export function DashboardShell({
           isDark={currentTheme === "dark"}
           themeReady={currentTheme !== null}
           onToggleTheme={handleToggleTheme}
+          onLogout={handleLogout}
+          loggingOut={loggingOut}
         />
 
         {/* Main Content */}
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 pt-6 pb-24 sm:px-6 md:pb-8 lg:px-8">
           {/* 4 KPI Stat Cards */}
           <StatsCards
             total={counts.all}
@@ -568,13 +669,13 @@ export function DashboardShell({
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Dropdown Urutkan */}
-                <div className="relative flex items-center">
+                <div className="relative flex flex-1 items-center sm:flex-initial">
                   <ArrowUpDown className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                   <select
                     aria-label="Urutkan tugas"
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as TodoSort)}
-                    className="h-8 rounded-lg border border-slate-200 bg-white pr-7 pl-8 text-xs font-medium text-slate-700 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-7 pl-8 text-base font-medium text-slate-700 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:h-8 sm:w-auto sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="newest">Urutkan: Terbaru</option>
                     <option value="priority">
@@ -585,7 +686,7 @@ export function DashboardShell({
                 </div>
 
                 {/* Dropdown Filter Prioritas */}
-                <div className="relative flex items-center">
+                <div className="relative flex flex-1 items-center sm:flex-initial">
                   <Filter className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                   <select
                     aria-label="Filter prioritas"
@@ -593,7 +694,7 @@ export function DashboardShell({
                     onChange={(e) =>
                       setPriorityFilter(e.target.value as PriorityFilter)
                     }
-                    className="h-8 rounded-lg border border-slate-200 bg-white pr-7 pl-8 text-xs font-medium text-slate-700 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                    className="h-10 w-full rounded-lg border border-slate-200 bg-white pr-7 pl-8 text-base font-medium text-slate-700 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:h-8 sm:w-auto sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                   >
                     <option value="ALL">Prioritas: Semua</option>
                     <option value="HIGH">Prioritas: Tinggi</option>
@@ -607,7 +708,7 @@ export function DashboardShell({
                   type="button"
                   disabled={counts.completed === 0}
                   onClick={() => setConfirmClearOpen(true)}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-rose-200/90 bg-rose-50/70 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20 dark:disabled:border-slate-800 dark:disabled:bg-slate-800/50 dark:disabled:text-slate-600"
+                  className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-rose-200/90 bg-rose-50/70 px-3 text-xs font-semibold text-rose-700 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:border-slate-200 disabled:bg-slate-100 disabled:text-slate-400 sm:h-8 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300 dark:hover:bg-rose-500/20 dark:disabled:border-slate-800 dark:disabled:bg-slate-800/50 dark:disabled:text-slate-600"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span>Hapus yang Selesai</span>
@@ -645,7 +746,7 @@ export function DashboardShell({
               <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
                 <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
                   {activeView.type === "filter" &&
-                  activeView.value === "overdue" ? (
+                    activeView.value === "overdue" ? (
                     <ClipboardCheck className="h-6 w-6 text-emerald-500" />
                   ) : (
                     <Inbox className="h-6 w-6" />
@@ -658,13 +759,13 @@ export function DashboardShell({
                     : hasSecondaryFilters
                       ? "Tidak ada tugas yang cocok"
                       : activeView.type === "filter" &&
-                          activeView.value === "overdue"
+                        activeView.value === "overdue"
                         ? "Tidak ada tugas terlewat"
                         : activeView.type === "filter" &&
-                            activeView.value === "today"
+                          activeView.value === "today"
                           ? "Tidak ada tenggat hari ini"
                           : activeView.type === "filter" &&
-                              activeView.value === "completed"
+                            activeView.value === "completed"
                             ? "Belum ada tugas yang selesai"
                             : "Daftar tugas ini masih kosong"}
                 </h3>
@@ -675,7 +776,7 @@ export function DashboardShell({
                     : hasSecondaryFilters
                       ? "Coba ubah kata kunci pencarian atau reset filter prioritas untuk melihat tugas lainnya."
                       : activeView.type === "filter" &&
-                          activeView.value === "overdue"
+                        activeView.value === "overdue"
                         ? "Semua deadline Anda terjaga dengan baik. Kerja bagus!"
                         : "Tambahkan tugas baru atau pilih filter lain di sidebar."}
                 </p>
@@ -712,7 +813,11 @@ export function DashboardShell({
         </main>
 
         {/* Minimalist Footer */}
-        <Footer currentYear={currentYear} />
+        <Footer
+          currentYear={currentYear}
+          onExportJson={() => void handleExportJson()}
+          exportingJson={exportingJson}
+        />
       </div>
 
       {/* Add / Edit Modal */}
@@ -740,39 +845,26 @@ export function DashboardShell({
       {confirmClearOpen && (
         <ConfirmDialog
           title="Hapus semua tugas yang selesai?"
-          description={`Sebanyak ${counts.completed} tugas yang sudah selesai akan dihapus permanen dari database lokal SQLite.`}
+          description={`Sebanyak ${counts.completed} tugas yang sudah selesai akan dihapus permanen dari database.`}
           confirmLabel="Ya, Hapus Semua"
-          isLoading={clearingCompleted}
           onCancel={() => setConfirmClearOpen(false)}
           onConfirm={handleConfirmClearCompleted}
         />
       )}
 
+      {/* Mobile Floating Action Button (FAB) */}
+      <button
+        type="button"
+        onClick={() => setModalState({ open: true, mode: "create" })}
+        aria-label="Tambah tugas baru"
+        title="Tambah tugas baru"
+        className="fixed bottom-6 right-6 z-40 flex h-14 w-14 touch-manipulation items-center justify-center rounded-full bg-indigo-600 text-white shadow-lg shadow-indigo-600/35 transition hover:bg-indigo-700 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 md:hidden dark:bg-indigo-500 dark:shadow-indigo-500/30 dark:hover:bg-indigo-400 dark:focus-visible:ring-offset-slate-950"
+      >
+        <Plus className="h-6 w-6 stroke-[2.5]" />
+      </button>
+
       {/* Toast Notification */}
-      {toast && (
-        <div
-          role="status"
-          aria-live="polite"
-          className="fixed right-4 bottom-4 z-50 flex max-w-sm items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-lg dark:border-slate-700 dark:bg-slate-800"
-        >
-          {toast.kind === "success" ? (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
-          ) : (
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-500" />
-          )}
-          <span className="text-xs font-medium text-slate-800 dark:text-slate-100">
-            {toast.text}
-          </span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            aria-label="Tutup notifikasi"
-            className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      )}
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }
