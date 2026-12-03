@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { requireAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { serializeTodo } from "@/lib/serialize";
 import {
@@ -96,6 +97,8 @@ function validatePayload(input: TodoFormPayload):
 export async function addTodo(
   input: TodoFormPayload
 ): Promise<ActionResult<SerializedTodo>> {
+  await requireAuth();
+
   const validated = validatePayload(input);
   if (!validated.ok) {
     return { ok: false, error: validated.error };
@@ -117,6 +120,8 @@ export async function updateTodo(
   id: number,
   input: TodoFormPayload
 ): Promise<ActionResult<SerializedTodo>> {
+  await requireAuth();
+
   if (!Number.isInteger(id) || id <= 0) {
     return { ok: false, error: "ID tugas tidak valid." };
   }
@@ -151,6 +156,8 @@ export async function toggleTodo(
   id: number,
   completed: boolean
 ): Promise<ActionResult> {
+  await requireAuth();
+
   if (!Number.isInteger(id) || id <= 0) {
     return { ok: false, error: "ID tugas tidak valid." };
   }
@@ -172,6 +179,8 @@ export async function toggleTodo(
 }
 
 export async function deleteTodo(id: number): Promise<ActionResult> {
+  await requireAuth();
+
   if (!Number.isInteger(id) || id <= 0) {
     return { ok: false, error: "ID tugas tidak valid." };
   }
@@ -191,6 +200,8 @@ export async function deleteTodo(id: number): Promise<ActionResult> {
 export async function clearCompletedTodos(): Promise<
   ActionResult<{ deletedCount: number }>
 > {
+  await requireAuth();
+
   try {
     const result = await prisma.todo.deleteMany({
       where: { completed: true },
