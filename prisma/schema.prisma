@@ -9,10 +9,14 @@ datasource db {
 }
 
 model Todo {
-  id        String   @id @default(cuid())
+  id        Int       @id @default(autoincrement())
   title     String
-  completed Boolean  @default(false)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  notes     String?
+  completed Boolean   @default(false)
+  priority  String    @default("MEDIUM") // "LOW" | "MEDIUM" | "HIGH"
+  category  String    @default("Pribadi") // "Pribadi" | "Project" | "Kerja" | "Belajar" | "Lainnya"
+  dueDate   DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 }
 
